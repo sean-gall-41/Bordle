@@ -106,15 +106,15 @@ draw_empty_table() {
 }
 
 # draw_keyboard ROW [COL]
-#   Draw the on-screen QWERTY keyboard one row below ROW, centred horizontally
-#   (COL is ignored). Each key shows its letter from QWERTY_KEY_BOARD inside a
-#   KEY_BOARD_CELL_HEIGHT x KEY_BOARD_CELL_WIDTH cell.
+#   Draw the on-screen QWERTY keyboard one row below ROW, with its left edge at
+#   COL (default: centred horizontally). Each key shows its letter from
+#   QWERTY_KEY_BOARD inside a KEY_BOARD_CELL_HEIGHT x KEY_BOARD_CELL_WIDTH cell.
 #   Side effects: sets globals cursor_x, cursor_y, init_cursor_y,
 #   key_board_row_index, lett_index, char_row, i, j.
 draw_keyboard() {
   cursor_x=$1
   ((cursor_x++))
-  init_cursor_y=$(((WIDTH / 2) - (KEY_BOARD_N_CHAR_WIDTH / 2)))
+  init_cursor_y=${2:-$(((WIDTH / 2) - (KEY_BOARD_N_CHAR_WIDTH / 2)))}
   cursor_y=$init_cursor_y
   tput cup $cursor_x $cursor_y
 
@@ -165,7 +165,7 @@ draw_init_screen() {
   draw_empty_table $cursor_x $cursor_y
 
   ((cursor_x += 2))
-  ((cursor_y = (WIDTH / 2) - (GAME_BOARD_N_CHAR_WIDTH / 2)))
+  ((cursor_y = (WIDTH / 2) - (KEY_BOARD_N_CHAR_WIDTH / 2)))
   draw_keyboard $cursor_x $cursor_y
 }
 
@@ -369,7 +369,11 @@ print_user_stats() {
     space_to_right=$((WIDTH - cursor_y))
     num_guess_i=${guess_list[$i]}
 
-    num_bars=$((num_guess_i * space_to_right * (DIVISIONS - 1) / (games_won * DIVISIONS)))
+    if ((games_won > 0)); then
+      num_bars=$((num_guess_i * space_to_right * (DIVISIONS - 1) / (games_won * DIVISIONS)))
+    else
+      num_bars=0
+    fi
 
     tput cup $cursor_x $cursor_y
     printf "%*s" $min_text_width "$((i + 1)) | "
@@ -380,7 +384,7 @@ print_user_stats() {
     for ((j = 0; j <= $num_bars; j++)); do
       echo -n " "
     done
-    tput setab sgr0
+    tput sgr0
   done
 
   ((cursor_x += 4))
@@ -415,23 +419,23 @@ validate_guess() {
 }
 
 # add_to_seen GUESS SEEN
-#   Intended to append each letter of GUESS not already in SEEN to SEEN.
-#   Note: currently sets seen=$1 instead of using SEEN as a nameref, so the
-#   caller's array is never changed. Unused by the main game.
-#   Side effects: sets globals guess, seen, i, j.
+#   Append each letter of GUESS that isn't already in SEEN to SEEN.
+#   SEEN  name of the array to update (modified in place; must not be named
+#         _seen, or the nameref would point at itself)
+#   Unused by the main game.
 add_to_seen() {
-  guess=$1
-  seen=$1
-  local seen_bool
+  local guess=$1
+  local -n _seen=$2
+  local seen_bool i j
 
   for ((i = 0; i < ${#guess}; i++)); do
     j=0
     while true; do
-      [ $j -eq ${#seen[@]} ] && seen_bool=0 && break
-      [ "${guess:i:1}" = "${seen[$j]}" ] && seen_bool=1 && break
+      [ $j -eq ${#_seen[@]} ] && seen_bool=0 && break
+      [ "${guess:i:1}" = "${_seen[$j]}" ] && seen_bool=1 && break
       ((j++))
     done
-    [ $seen_bool -eq 0 ] && seen+=("${guess:i:1}")
+    [ $seen_bool -eq 0 ] && _seen+=("${guess:i:1}")
   done
 }
 
@@ -489,10 +493,9 @@ win_or_lose() {
 
 # won GUESS NUM_GUESS
 #   Returns 0 if GUESS equals WORD within 6 guesses, 1 otherwise.
-#   Note: [[ $2 > 6 ]] compares as strings, not numbers. Unused by the
-#   main game.
+#   Unused by the main game.
 won() {
-  [[ $1 == $WORD && ! $2 > 6 ]] && return
+  [[ $1 == "$WORD" ]] && (($2 <= 6)) && return
   false
 }
 
@@ -562,7 +565,7 @@ reset_game_data() {
 serialize_data() {
   date_last_played_info=$(cat $4 | grep "^date")
   sed -i "s/$date_last_played_info/date : $2/" $4
-  if [[ $1 == $WORD && ! $3 > 6 ]]; then
+  if [[ $1 == "$WORD" ]] && (($3 <= 6)); then
     this_game_freq_info=$(cat $4 | grep "^games_in_$3")
     this_game_freq=$(echo $this_game_freq_info | awk '{print $3}')
     ((this_game_freq++))
@@ -661,5 +664,6 @@ draw_exit_status
 
 tput cnorm
 
-# TODO: create a man page or -h --help -u --usage page for commands	available to user
+# TODO: create a man page or -h --help -u --usage page for commands
+#		available to user
 # TODO: expand so that multiple users can play game, info serialized and queried on per-player basis
