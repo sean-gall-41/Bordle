@@ -48,6 +48,10 @@ KEY_BOARD_N_CHAR_WIDTH=$((KEY_BOARD_CELL_WIDTH * ${KEY_BOARD_NUM_CELL_WIDE[0]} +
 KEY_BOARD_N_CHAR_HEIGHT=$((KEY_BOARD_CELL_HEIGHT * KEY_BOARD_NUM_CELL_HIGH + KEY_BOARD_NUM_CELL_HIGH + 1))
 
 QWERTY_KEY_BOARD=("qwertyuiop" "asdfghjkl" "zxcvbnm")
+
+# imports
+source ./utils/glyphs.sh
+
 # ========================= TUI FUNCTIONS ===============================
 
 # $1 == cursor_x $2 == cursor_y
@@ -211,16 +215,18 @@ redraw_board() {
 
   case $input in
   [a-z]) # user input letter
-    tput cup $cursor_x $cursor_y
-    echo $input
+    draw_glyph $cursor_x $cursor_y "$input"
+    #tput cup $cursor_x $cursor_y
+    #echo $input
     ;;
   "\n") # user wants to validate guess
     color_board_cells _char_stack _color_array $ROW_NUM
     ;;
   $'\177') # user wants to erase last letter
     unset _char_stack[-1]
-    tput cup $cursor_x $cursor_y
-    echo " "
+    clear_cell $cursor_x $cursor_y
+    #tput cup $cursor_x $cursor_y
+    #echo " "
     ;;
   *)
     echo "anything"
@@ -233,30 +239,23 @@ redraw_board() {
 color_board_cells() {
   local -n __char_stack=$1
   local -n __color_array=$2
-  local ROW_NUM=$3
-  local init_cursor_x=$((3 + ${#BORDLE_TEXT[@]} + 2 + 1 + ROW_NUM * (GAME_BOARD_CELL_HEIGHT + 1)))
+  local __row_num=$3
+  local init_cursor_x=$((3 + ${#BORDLE_TEXT[@]} + 2 + 1 + __row_num * (GAME_BOARD_CELL_HEIGHT + 1)))
   local init_cursor_y=$(((WIDTH / 2) - (GAME_BOARD_N_CHAR_WIDTH / 2) + 1))
   local cursor_x=$init_cursor_x
   local cursor_y=$init_cursor_y
 
   for ((i = 0; i < $GAME_BOARD_NUM_CELL_WIDE; i++)); do
+    lett="${__char_stack[$i]}"
     ((cursor_x = $init_cursor_x))
     ((cursor_y = $init_cursor_y + $i * ($GAME_BOARD_CELL_WIDTH + 1)))
     # set background color, foreground color
+    tput setaf 7
     tput setab ${__color_array[$i]}
-    for ((j = 0; j < $GAME_BOARD_CELL_WIDTH; j++)); do
-      ((cursor_y += $j))
-      for ((k = 0; k < $GAME_BOARD_CELL_HEIGHT; k++)); do
-        ((cursor_x += $k))
-        tput cup $cursor_x $cursor_y
-        [ $j -eq 0 ] && [ $k -eq 0 ] && echo "${__char_stack[$i]}" || echo " "
-        ((cursor_x = $init_cursor_x))
-      done
-      ((cursor_y = $init_cursor_y + $i * ($GAME_BOARD_CELL_WIDTH + 1)))
-      sleep 0.03
-    done
+    draw_glyph "$cursor_x" "$cursor_y" "$lett"
+    tput sgr0
+    sleep 0.2
   done
-  tput sgr0
 }
 
 # $1 == color_map
@@ -295,8 +294,8 @@ color_keyboard_cells() {
     ((cursor_x += KEY_BOARD_CELL_HEIGHT + 1))
   done
   tput sgr0
-
 }
+
 # $1 == status_msg
 draw_game_status() {
   status_msg=$1
@@ -561,7 +560,7 @@ played_today() {
 
 # ================================ MAIN GAME =======================================
 
-if played_today; then
+if !played_today; then
   echo "Already played today. See you tomorrow 😅"
   exit 0
 else
