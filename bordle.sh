@@ -1,3 +1,54 @@
+#!/bin/bash
+
+# ========================= GLOBAL DEFS ===============================
+#TODO: perhaps search for the word file on Linux systems, else download the word file from a link
+BASE_WORD_FILE=./dict/english3.txt FIVE_WORD_FILE=./dict/five_lett_dict.txt
+GAME_DATA_FILE=./user_data/wordle_game_data.txt
+
+if ! [ -s $FIVE_WORD_FILE ]; then
+  touch $FIVE_WORD_FILE
+  egrep "^[a-z]{5}\$" $BASE_WORD_FILE >$FIVE_WORD_FILE
+fi
+
+WORD=$(shuf -n 1 $FIVE_WORD_FILE)
+
+WIDTH=$(tput cols)
+HEIGHT=$(tput lines)
+
+declare -a BORDLE_TEXT
+BORDLE_TEXT+=("██████╗  ██████╗ ██████╗ ██████╗ ██╗     ███████╗")
+BORDLE_TEXT+=("██╔══██╗██╔═══██╗██╔══██╗██╔══██╗██║     ██╔════╝")
+BORDLE_TEXT+=("██████╔╝██║   ██║██████╔╝██║  ██║██║     █████╗  ")
+BORDLE_TEXT+=("██╔══██╗██║   ██║██╔══██╗██║  ██║██║     ██╔══╝  ")
+BORDLE_TEXT+=("██████╔╝╚██████╔╝██║  ██║██████╔╝███████╗███████╗")
+BORDLE_TEXT+=("╚═════╝  ╚═════╝ ╚═╝  ╚═╝╚═════╝ ╚══════╝╚══════╝")
+
+GAME_RULES_STR="Game Rules:"
+GAME_RULES_LEN=${#GAME_RULES_STR}
+
+INSTRUCTIONS+=("1. I have come up with a 5 letter word. You must guess it correctly in 6 attempts.        ")
+INSTRUCTIONS+=("2. After each attempt, I will give you feedback on your guess, according to the following:")
+INSTRUCTIONS+=("   a. If a letter is in the word but in the wrong position, I will mark it orange.        ")
+INSTRUCTIONS+=("   b. If a letter is in the word and in the correct position, I will mark it green.       ")
+INSTRUCTIONS+=("   c. If a letter is not in the word, I will not mark it at all.                          ")
+INSTRUCTIONS+=("3. Repeats are allowed.                                                                   ")
+
+GAME_BOARD_CELL_WIDTH=10
+GAME_BOARD_CELL_HEIGHT=4
+GAME_BOARD_NUM_CELL_WIDE=5
+GAME_BOARD_NUM_CELL_HIGH=6
+GAME_BOARD_N_CHAR_WIDTH=$((GAME_BOARD_CELL_WIDTH * GAME_BOARD_NUM_CELL_WIDE + GAME_BOARD_NUM_CELL_WIDE + 1))
+GAME_BOARD_N_CHAR_HEIGHT=$((GAME_BOARD_CELL_HEIGHT * GAME_BOARD_NUM_CELL_HIGH + GAME_BOARD_NUM_CELL_HIGH + 1))
+
+KEY_BOARD_CELL_WIDTH=3
+KEY_BOARD_CELL_HEIGHT=1
+KEY_BOARD_NUM_CELL_WIDE=(10 9 7)
+KEY_BOARD_NUM_CELL_HIGH=3
+KEY_BOARD_N_CHAR_WIDTH=$((KEY_BOARD_CELL_WIDTH * ${KEY_BOARD_NUM_CELL_WIDE[0]} + ${KEY_BOARD_NUM_CELL_WIDE[0]} + 1))
+KEY_BOARD_N_CHAR_HEIGHT=$((KEY_BOARD_CELL_HEIGHT * KEY_BOARD_NUM_CELL_HIGH + KEY_BOARD_NUM_CELL_HIGH + 1))
+
+QWERTY_KEY_BOARD=("qwertyuiop" "asdfghjkl" "zxcvbnm")
+
 # ========================= TUI FUNCTIONS ===============================
 
 # draw_wordle_text ROW COL
