@@ -1,60 +1,9 @@
-#!/bin/bash
-
-# global var definitions
-#TODO: perhaps search for the word file on Linux systems, else download the word file from a link
-BASE_WORD_FILE=./dict/english3.txt FIVE_WORD_FILE=./dict/five_lett_dict.txt
-GAME_DATA_FILE=./user_data/wordle_game_data.txt
-
-if ! [ -s $FIVE_WORD_FILE ]; then
-  touch $FIVE_WORD_FILE
-  egrep "^[a-z]{5}\$" $BASE_WORD_FILE >$FIVE_WORD_FILE
-fi
-
-WORD=$(shuf -n 1 $FIVE_WORD_FILE)
-
-WIDTH=$(tput cols)
-HEIGHT=$(tput lines)
-
-declare -a BORDLE_TEXT
-BORDLE_TEXT+=("██████╗  ██████╗ ██████╗ ██████╗ ██╗     ███████╗")
-BORDLE_TEXT+=("██╔══██╗██╔═══██╗██╔══██╗██╔══██╗██║     ██╔════╝")
-BORDLE_TEXT+=("██████╔╝██║   ██║██████╔╝██║  ██║██║     █████╗  ")
-BORDLE_TEXT+=("██╔══██╗██║   ██║██╔══██╗██║  ██║██║     ██╔══╝  ")
-BORDLE_TEXT+=("██████╔╝╚██████╔╝██║  ██║██████╔╝███████╗███████╗")
-BORDLE_TEXT+=("╚═════╝  ╚═════╝ ╚═╝  ╚═╝╚═════╝ ╚══════╝╚══════╝")
-
-GAME_RULES_STR="Game Rules:"
-GAME_RULES_LEN=${#GAME_RULES_STR}
-
-INSTRUCTIONS+=("1. I have come up with a 5 letter word. You must guess it correctly in 6 attempts.        ")
-INSTRUCTIONS+=("2. After each attempt, I will give you feedback on your guess, according to the following:")
-INSTRUCTIONS+=("   a. If a letter is in the word but in the wrong position, I will mark it orange.        ")
-INSTRUCTIONS+=("   b. If a letter is in the word and in the correct position, I will mark it green.       ")
-INSTRUCTIONS+=("   c. If a letter is not in the word, I will not mark it at all.                          ")
-INSTRUCTIONS+=("3. Repeats are allowed.                                                                   ")
-
-GAME_BOARD_CELL_WIDTH=10
-GAME_BOARD_CELL_HEIGHT=4
-GAME_BOARD_NUM_CELL_WIDE=5
-GAME_BOARD_NUM_CELL_HIGH=6
-GAME_BOARD_N_CHAR_WIDTH=$((GAME_BOARD_CELL_WIDTH * GAME_BOARD_NUM_CELL_WIDE + GAME_BOARD_NUM_CELL_WIDE + 1))
-GAME_BOARD_N_CHAR_HEIGHT=$((GAME_BOARD_CELL_HEIGHT * GAME_BOARD_NUM_CELL_HIGH + GAME_BOARD_NUM_CELL_HIGH + 1))
-
-KEY_BOARD_CELL_WIDTH=3
-KEY_BOARD_CELL_HEIGHT=1
-KEY_BOARD_NUM_CELL_WIDE=(10 9 7)
-KEY_BOARD_NUM_CELL_HIGH=3
-KEY_BOARD_N_CHAR_WIDTH=$((KEY_BOARD_CELL_WIDTH * ${KEY_BOARD_NUM_CELL_WIDE[0]} + ${KEY_BOARD_NUM_CELL_WIDE[0]} + 1))
-KEY_BOARD_N_CHAR_HEIGHT=$((KEY_BOARD_CELL_HEIGHT * KEY_BOARD_NUM_CELL_HIGH + KEY_BOARD_NUM_CELL_HIGH + 1))
-
-QWERTY_KEY_BOARD=("qwertyuiop" "asdfghjkl" "zxcvbnm")
-
-# imports
-source ./utils/glyphs.sh
-
 # ========================= TUI FUNCTIONS ===============================
 
-# $1 == cursor_x $2 == cursor_y
+# draw_wordle_text ROW COL
+#   Draw the BORDLE_TEXT ASCII-art title, one line per row, with its top-left
+#   corner at ROW/COL (0-based, tput cup order).
+#   Side effects: sets globals cursor_x, cursor_y (not declared local).
 draw_wordle_text() {
   cursor_x=$1
   cursor_y=$2
@@ -67,6 +16,11 @@ draw_wordle_text() {
   done
 }
 
+# draw_welcome_screen
+#   Clear the screen and show the welcome page: "Welcome to:", the title,
+#   the rules/instructions, and a prompt. Waits for one keypress, then clears.
+#   Reads: HEIGHT, WIDTH, BORDLE_TEXT, GAME_RULES_LEN.
+#   Side effects: sets globals welcome_str, user_prompt, user_input.
 draw_welcome_screen() {
   clear
   welcome_str="Welcome to:"
@@ -92,7 +46,11 @@ draw_welcome_screen() {
   clear
 }
 
-# $1 == cursor_x $2 == cursor_y
+# draw_instructions ROW COL
+#   Draw GAME_RULES_STR at ROW/COL, then the INSTRUCTIONS lines (centred on
+#   INSTRUCTIONS[1]) two rows below, then "Good luck!" centred under them.
+#   Note: a line wider than WIDTH can't be placed correctly (no wrapping).
+#   Side effects: sets globals cursor_x, cursor_y, gl_str.
 draw_instructions() {
   cursor_x=$1
   cursor_y=$2
@@ -120,7 +78,11 @@ draw_instructions() {
   echo "$gl_str"
 }
 
-# $1 == cursor_x $2 == cursor_y
+# draw_empty_table ROW COL
+#   Draw the empty game board ('+', '-', '|' borders) with its top-left corner
+#   at ROW/COL. Size comes from GAME_BOARD_N_CHAR_HEIGHT/WIDTH and
+#   GAME_BOARD_CELL_HEIGHT/WIDTH (cell sizes are interior, border excluded).
+#   Side effects: sets globals cursor_x, cursor_y, init_cursor_y, i, j.
 draw_empty_table() {
   cursor_x=$1
   init_cursor_y=$2
@@ -143,7 +105,12 @@ draw_empty_table() {
   done
 }
 
-# $1 == cursor_x $2 == cursor_y
+# draw_keyboard ROW [COL]
+#   Draw the on-screen QWERTY keyboard one row below ROW, centred horizontally
+#   (COL is ignored). Each key shows its letter from QWERTY_KEY_BOARD inside a
+#   KEY_BOARD_CELL_HEIGHT x KEY_BOARD_CELL_WIDTH cell.
+#   Side effects: sets globals cursor_x, cursor_y, init_cursor_y,
+#   key_board_row_index, lett_index, char_row, i, j.
 draw_keyboard() {
   cursor_x=$1
   ((cursor_x++))
@@ -183,6 +150,9 @@ draw_keyboard() {
 
 }
 
+# draw_init_screen
+#   Clear the screen and draw the main game layout: the title at row 3,
+#   the empty board under it, and the keyboard under the board.
 draw_init_screen() {
   clear
   local cursor_x=3
@@ -199,7 +169,16 @@ draw_init_screen() {
   draw_keyboard $cursor_x $cursor_y
 }
 
-# $1 == input $2 == char_stack $3 == guesses $4 == color_array
+# redraw_board INPUT CHAR_STACK GUESSES COLOR_ARRAY
+#   Update the board after one key from the player:
+#     [a-z]    draw INPUT as a big glyph in the current cell
+#     "\n"     colour the current row via color_board_cells
+#     $'\177'  (backspace) pop the last letter and clear its cell
+#   CHAR_STACK   name of the array of letters typed in the current guess
+#   GUESSES      name of the array of submitted guesses
+#   COLOR_ARRAY  name of the per-position colour array (used by "\n")
+#   Side effects: sets globals ROW_NUM, COL_NUM; modifies CHAR_STACK on
+#   backspace.
 redraw_board() {
   local input=$1
   local -n _char_stack=$2
@@ -235,7 +214,12 @@ redraw_board() {
   esac
 }
 
-# $1 == char_stack $2 == color_array $3 == ROW_NUM
+# color_board_cells CHAR_STACK COLOR_ARRAY ROW
+#   Redraw each cell of board row ROW (0-based) with its letter as a big glyph,
+#   white on the tput colour from COLOR_ARRAY, pausing 0.2 s between cells.
+#   CHAR_STACK   name of the array holding the row's letters
+#   COLOR_ARRAY  name of the array of tput colour numbers, one per position
+#   Side effects: sets globals i, lett.
 color_board_cells() {
   local -n __char_stack=$1
   local -n __color_array=$2
@@ -258,7 +242,11 @@ color_board_cells() {
   done
 }
 
-# $1 == color_map
+# color_keyboard_cells COLOR_MAP
+#   Recolour every on-screen key that appears in COLOR_MAP: white letter on
+#   the key's tput colour.
+#   COLOR_MAP  name of an associative array: letter -> tput colour number
+#   Side effects: sets globals i, j, key, lett, char_row.
 color_keyboard_cells() {
   local -n _color_map=$1
   local init_cursor_x=$((3 + ${#BORDLE_TEXT[@]} + 2 + 1 + GAME_BOARD_NUM_CELL_HIGH * (GAME_BOARD_CELL_HEIGHT + 1) + 4))
@@ -296,7 +284,9 @@ color_keyboard_cells() {
   tput sgr0
 }
 
-# $1 == status_msg
+# draw_game_status MESSAGE
+#   Clear the status line just below the board and print MESSAGE centred on it.
+#   Side effects: sets global status_msg.
 draw_game_status() {
   status_msg=$1
   local init_cursor_x=$((3 + ${#BORDLE_TEXT[@]} + 2 + 1 + GAME_BOARD_N_CHAR_HEIGHT))
@@ -312,6 +302,10 @@ draw_game_status() {
   echo "$status_msg"
 }
 
+# draw_exit_status
+#   Wait for a keypress, print "Exiting...", pause briefly, then clear the
+#   screen. Uses whatever cursor_x/cursor_y were left by earlier functions.
+#   Side effects: sets global user_input; increments global cursor_x.
 draw_exit_status() {
   #TODO: replace the text drawn to screen
   #local init_cursor_x=$(( 3 + ${#BORDLE_TEXT[@]} + 2 + 1 + GAME_BOARD_N_CHAR_HEIGHT + 2 ))
@@ -329,7 +323,12 @@ draw_exit_status() {
   clear
 }
 
-# $1 == GAME_DATA_FILE
+# print_user_stats DATA_FILE
+#   Clear the screen and draw the "GUESS DISTRIBUTION" bar chart: one green
+#   bar per guess count 1-6, scaled to games won. Unfinished (see TODO).
+#   DATA_FILE  stats file with "key : value" lines (games_won, games_in_1..6)
+#   Side effects: defines a global helper function max; sets globals
+#   maximum, num_guess, space_to_right, num_guess_i, num_bars, i, j.
 print_user_stats() {
   clear
 
@@ -391,7 +390,12 @@ print_user_stats() {
 
 # ====================== UTILITY FUNCTIONS ==============================
 
-# $1 == guess $2 == guesses
+# validate_guess GUESS GUESSES
+#   Check that GUESS is in FIVE_WORD_FILE and wasn't already guessed. On
+#   failure, show the reason with draw_game_status.
+#   GUESSES  name of the array of earlier guesses
+#   Returns 0 if valid, 1 if not.
+#   Side effects: sets global exit_status.
 validate_guess() {
   local -n _guesses=$2
   local status_msg
@@ -410,7 +414,11 @@ validate_guess() {
   return $exit_status
 }
 
-# $1 == $guess $2 == $seen
+# add_to_seen GUESS SEEN
+#   Intended to append each letter of GUESS not already in SEEN to SEEN.
+#   Note: currently sets seen=$1 instead of using SEEN as a nameref, so the
+#   caller's array is never changed. Unused by the main game.
+#   Side effects: sets globals guess, seen, i, j.
 add_to_seen() {
   guess=$1
   seen=$1
@@ -427,7 +435,10 @@ add_to_seen() {
   done
 }
 
-# $1 == target $2 == container
+# in_arr TARGET ARRAY
+#   ARRAY  name of an array to search
+#   Returns 0 if TARGET equals any element of ARRAY, 1 otherwise.
+#   Side effects: sets global _element.
 in_arr() {
   local target=$1
   local -n _array=$2
@@ -440,7 +451,12 @@ in_arr() {
 }
 
 #TODO: typechecking on input: either array or map
-# $1 == arr $2 == ordered_set_arr
+# to_ordered_set ARRAY SET
+#   Append each element of ARRAY to SET unless it's already there, keeping
+#   first-seen order.
+#   ARRAY  name of the source array
+#   SET    name of the destination array (modified in place)
+#   Side effects: sets global _elem.
 to_ordered_set() {
   local -n _arr=$1
   local -n _ordered_set_arr=$2
@@ -452,6 +468,10 @@ to_ordered_set() {
   done
 }
 
+# win_or_lose GUESS NUM_GUESS
+#   Decide whether the game is over and show the result with
+#   draw_game_status: a win if GUESS equals WORD, a loss after the 6th guess.
+#   Returns 0 if the game is over (won or lost), 1 if play continues.
 win_or_lose() {
   local status_msg
   local exit_status
@@ -467,17 +487,22 @@ win_or_lose() {
   draw_game_status "$status_msg" && return $exit_status
 }
 
-# $1 == guess $2 == num_guess
+# won GUESS NUM_GUESS
+#   Returns 0 if GUESS equals WORD within 6 guesses, 1 otherwise.
+#   Note: [[ $2 > 6 ]] compares as strings, not numbers. Unused by the
+#   main game.
 won() {
   [[ $1 == $WORD && ! $2 > 6 ]] && return
   false
 }
 
-# tput colors to use:
-# green == 2
-# orange == 3
-# default == 9
-# $1 == guess $2 == word $3 == color_map $4 == color_array
+# get_color_mappings GUESS WORD COLOR_MAP COLOR_ARRAY
+#   Score GUESS against WORD with tput colours: 2 = green (right letter, right
+#   place), 3 = orange (in the word, wrong place), 9 = default (not in word).
+#   COLOR_MAP    name of an associative array: letter -> best colour so far
+#                (lower number wins, for the keyboard)
+#   COLOR_ARRAY  name of an array: position -> colour (for the board row)
+#   Side effects: sets globals guess, word, guess_i, match, i, j.
 get_color_mappings() {
   guess=$1
   word=$2
@@ -516,7 +541,9 @@ get_color_mappings() {
   done
 }
 
-# $1 == GAME_DATA_FILE
+# reset_game_data DATA_FILE
+#   Reset every stat in DATA_FILE (date, games_played, games_won,
+#   games_in_1..6) to 0, in place. Debugging helper.
 reset_game_data() {
   sed -i "s/date : [0-9]*/date : 0/" $1
   sed -i "s/games_played : [0-9]*/games_played : 0/" $1
@@ -526,7 +553,12 @@ reset_game_data() {
   done
 }
 
-# $1 == guess $2 == date_last_played $3 == num_guess $4 GAME_DATA_FILE
+# serialize_data GUESS DATE NUM_GUESS DATA_FILE
+#   Save the finished game to DATA_FILE in place: set the last-played date to
+#   DATE, increment games_played, and on a win also increment games_won and
+#   games_in_NUM_GUESS.
+#   Side effects: sets globals date_last_played_info, this_game_freq_info,
+#   this_game_freq, games_won_info, games_won, games_played_info, games_played.
 serialize_data() {
   date_last_played_info=$(cat $4 | grep "^date")
   sed -i "s/$date_last_played_info/date : $2/" $4
@@ -548,8 +580,12 @@ serialize_data() {
 
 DATE=$(date +%s)
 
+# played_today
+#   Returns 0 if the date in GAME_DATA_FILE is earlier today (local time),
+#   1 otherwise.
+#   Side effects: sets globals date_last_played, TIME_DIFF, OFFSET,
+#   TIME_LEFT_TODAY.
 played_today() {
-
   date_last_played=$(cat $GAME_DATA_FILE | grep "^date" | awk '{print $3}')
   TIME_DIFF=$(($DATE - $date_last_played))
   OFFSET=$(date +%::z | awk -F: '{print ($1 * 3600) + ($2 * 60) + $3}')
@@ -560,7 +596,7 @@ played_today() {
 
 # ================================ MAIN GAME =======================================
 
-if !played_today; then
+if played_today; then
   echo "Already played today. See you tomorrow 😅"
   exit 0
 else
@@ -625,6 +661,5 @@ draw_exit_status
 
 tput cnorm
 
-# TODO: create a man page or -h --help -u --usage page for commands
-#		available to user
+# TODO: create a man page or -h --help -u --usage page for commands	available to user
 # TODO: expand so that multiple users can play game, info serialized and queried on per-player basis

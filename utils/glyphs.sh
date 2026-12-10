@@ -1,15 +1,14 @@
-# glyphs.sh - draw big half-block letters inside Bordle board cells.
-# Source this from your main script:  source glyphs.sh
+# glyphs.sh - draw big half-block letters inside Bordle board cells
 #
 # Cell size (interior rows / columns) defaults to GAME_BOARD_CELL_HEIGHT /
-# GAME_BOARD_CELL_WIDTH; draw_glyph and clear_cell also take it as optional args.
+# GAME_BOARD_CELL_WIDTH; draw_glyph and clear_cell also take it as opt args
 #
 # GLYPH_SCALE=fit      stretch to fill the cell as much as possible (default)
 # GLYPH_SCALE=integer  only whole-number scaling: crisper strokes, more margin
 
 : "${GLYPH_SCALE:=fit}"
 
-# 5x7 bitmap font, one string per letter, rows separated by spaces.
+# 5x7 bitmap font, one string per letter, rows separated by spaces
 declare -A FONT=(
   [a]=".###. #...# #...# ##### #...# #...# #...#"
   [b]="####. #...# #...# ####. #...# #...# ####."
@@ -42,7 +41,7 @@ declare -A FONT=(
 declare -A GLYPH_CACHE=()   # "letter:h:w" -> rendered lines, newline-separated
 
 # Is "virtual pixel" (x,y) of the cell lit? Sets REPLY to 0/1.
-# Uses build_glyph's locals (rows, ox, oy, gw, gh, fw, fh) via bash's dynamic scoping.
+# Uses build_glyph's locals (rows, ox, oy, gw, gh, fw, fh) via bash's dynamic scoping
 _px() {
   local -i gx=$1-ox gy=$2-oy
   REPLY=0
@@ -52,7 +51,7 @@ _px() {
   fi
 }
 
-# build_glyph LETTER H W  - render one letter for an HxW cell into GLYPH_CACHE.
+# build_glyph LETTER H W  - render one letter for an HxW cell into GLYPH_CACHE
 build_glyph() {
   local ch=$1
   local -i ch_h=$2 ch_w=$3
