@@ -364,7 +364,7 @@ print_user_stats() {
   printf "$guess_dist_str"
   ((cursor_x += 2))
 
-  for i in {0..4}; do
+  for i in {0..5}; do
     ((cursor_x += 2))
     ((cursor_y = WIDTH / DIVISIONS))
 
